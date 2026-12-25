@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using RimWorld;
 using Verse;
+using Verse.AI.Group;
 
 namespace RaidCommanders.Core
 {
@@ -13,6 +14,27 @@ namespace RaidCommanders.Core
             "ghoul", "shambler", "fleshbeast", "mutant", "anomaly", "animal"
         };
 
+        /// <summary>
+        /// Re-entrancy guard for all internal LordMaker.MakeNewLord calls
+        /// (command post defend, engineer construction/breach, death charge, retreat, rally, reinforcements)
+        /// so they NEVER re-trigger Patch_LordMaker_MakeNewLord or cause false commander succession.
+        /// </summary>
+        public static bool IsInternalLordCreation { get; private set; }
+
+        public static Lord CreateInternalLord(Faction faction, LordJob lordJob, Map map, IEnumerable<Pawn> startingPawns = null)
+        {
+            bool prev = IsInternalLordCreation;
+            try
+            {
+                IsInternalLordCreation = true;
+                return LordMaker.MakeNewLord(faction, lordJob, map, startingPawns);
+            }
+            finally
+            {
+                IsInternalLordCreation = prev;
+            }
+        }
+
         public static void DebugLog(string message)
         {
             if (RaidCommandersMod.Settings != null && RaidCommandersMod.Settings.debugLogging)
@@ -21,10 +43,6 @@ namespace RaidCommanders.Core
             }
         }
 
-        /// <summary>
-        /// Only Industrial+ hostile humanlike factions are eligible.
-        /// Excludes friendly/allied factions, tribals/neolithics, mechanoids, insects, animals, and Anomaly entities.
-        /// </summary>
         public static bool IsEligibleHostileIndustrialHumanFaction(Faction faction)
         {
             if (faction == null || faction.IsPlayer || faction.Hidden)
@@ -56,7 +74,6 @@ namespace RaidCommanders.Core
             if (string.IsNullOrEmpty(jobTypeName))
                 return false;
 
-            // Exclude non-vanilla / special hard raid jobs or non-raid jobs
             if (jobTypeName.IndexOf("Siege", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 isSiege = true;
@@ -136,16 +153,13 @@ namespace RaidCommanders.Core
             for (int i = 0; i < allPawns.Count; i++)
             {
                 Pawn p = allPawns[i];
-                if (p != null && !p.Dead && p.Faction == faction && IsCommander(p))
+                if (p != null && !p.Dead && !p.IsPrisoner && p.Faction == faction && IsCommander(p))
                     return true;
             }
 
             return false;
         }
 
-        /// <summary>
-        /// Renames pawn directly to role name: e.g. "医疗兵", "医疗兵2", "医疗兵3".
-        /// </summary>
         public static void ApplyNumberedRoleName(Pawn pawn, string roleKey, int indexOneBased)
         {
             if (pawn == null)

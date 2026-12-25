@@ -17,7 +17,7 @@ namespace RaidCommanders.Patches
         {
             try
             {
-                if (ReinforcementSpawner.IsSpawningReinforcement)
+                if (RaidCommandersUtility.IsInternalLordCreation || ReinforcementSpawner.IsSpawningReinforcement)
                     return;
 
                 if (RaidCommandersMod.Settings == null || !RaidCommandersMod.Settings.enableMod)
@@ -33,8 +33,17 @@ namespace RaidCommanders.Patches
                 if (!RaidCommandersUtility.IsSupportedVanillaRaidJob(jobTypeName, out bool isSiege, out bool isBreach))
                     return;
 
+                // Prevent re-intercepting if this faction already has an active or pending commander on this map
+                if (RaidCommandersUtility.HasActiveCommanderOnMap(map, faction))
+                    return;
+
+                FortificationMapComponent comp = map.GetComponent<FortificationMapComponent>();
+                if (comp == null || comp.HasPendingOrActiveRaidForFaction(faction))
+                    return;
+
+                // Gather starting pawns if already attached; if pawns are added right after MakeNewLord,
+                // FortificationMapComponent will resolve them from targetLord.ownedPawns on the next tick.
                 List<Pawn> raiders = new List<Pawn>();
-                float actualPoints = 0f;
                 if (__result.ownedPawns != null)
                 {
                     for (int i = 0; i < __result.ownedPawns.Count; i++)
@@ -43,28 +52,12 @@ namespace RaidCommanders.Patches
                         if (p != null && !p.Dead && p.RaceProps?.Humanlike == true)
                         {
                             raiders.Add(p);
-                            if (p.kindDef != null)
-                                actualPoints += p.kindDef.combatPower;
                         }
                     }
                 }
 
-                if (raiders.Count < 2)
-                    return;
-
-                float threshold = RaidCommandersMod.Settings.commanderSpawnPoints;
-                if (actualPoints < threshold * 0.95f)
-                    return;
-
-                if (RaidCommandersUtility.HasActiveCommanderOnMap(map, faction))
-                    return;
-
-                FortificationMapComponent comp = map.GetComponent<FortificationMapComponent>();
-                if (comp == null || comp.HasPendingRaidForFaction(faction))
-                    return;
-
-                comp.RegisterPendingRaid(faction, __result, raiders, actualPoints, isSiege, isBreach);
-                RaidCommandersUtility.DebugLog($"Queued raid promotion: job={jobTypeName}, count={raiders.Count}, pts={actualPoints:F0}, siege={isSiege}, breach={isBreach}.");
+                comp.RegisterPendingRaid(faction, __result, raiders, isSiege, isBreach);
+                RaidCommandersUtility.DebugLog($"Registered raid candidate: job={jobTypeName}, initialCount={raiders.Count}, siege={isSiege}, breach={isBreach}.");
             }
             catch (Exception ex)
             {

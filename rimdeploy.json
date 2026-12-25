@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "packageId": "sanguo.raidcommanders",
+  "folder": "RaidCommanders",
+  "files": [
+    "1.7/Assemblies/RaidCommanders.deps.json",
+    "1.7/Assemblies/RaidCommanders.dll",
+    "1.7/Defs/HediffDefs/Hediffs_RaidCommanders.xml",
+    "1.7/Languages/ChineseSimplified/DefInjected/HediffDef/Hediffs_RaidCommanders.xml",
+    "1.7/Languages/ChineseSimplified/Keyed/RaidCommanders_Keys.xml",
+    "1.7/Languages/English/Keyed/RaidCommanders_Keys.xml",
+    "About/About.xml",
+    "LoadFolders.xml"
+  ],
+  "optionalFiles": [],
+  "sourceRoots": [
+    "Source"
+  ],
+  "ignore": [],
+  "review": [],
+  "retire": {}
+}

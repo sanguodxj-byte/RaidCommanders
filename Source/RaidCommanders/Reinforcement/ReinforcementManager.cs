@@ -105,11 +105,15 @@ namespace RaidCommanders.Reinforcement
             if (!isActive)
                 return;
 
-            if (commander == null || commander.Dead || commander.Destroyed || !commander.Spawned)
+            if (commander == null || commander.Dead || commander.Destroyed || !commander.Spawned || commander.IsPrisoner)
             {
                 CancelPendingReinforcements();
                 return;
             }
+
+            // Downed commander cannot issue orders, call new reinforcements, or overrule retreats
+            if (commander.Downed)
+                return;
 
             int now = GenTicks.TicksGame;
             if (now - lastCheckTick < MonitorIntervalTicks)
@@ -137,7 +141,6 @@ namespace RaidCommanders.Reinforcement
                 commander.mindState?.mentalStateHandler?.CurState?.RecoverFromState();
             }
 
-            // 根据指挥模式控制主部队撤退（强硬指挥：70%~85% 前禁止撤退；死战指挥：指挥官存活时禁止撤退）
             if (commandMode == RaidCommandMode.Normal)
                 return;
 
@@ -186,7 +189,7 @@ namespace RaidCommanders.Reinforcement
                         useAvoidGridSmart: true,
                         canSteal: false
                     );
-                    LordMaker.MakeNewLord(faction, assaultJob, map, rally);
+                    RaidCommandersUtility.CreateInternalLord(faction, assaultJob, map, rally);
                     Messages.Message("RC_MsgCommanderRefusedRetreat".Translate(commander.LabelShort), commander, MessageTypeDefOf.NeutralEvent);
                 }
             }
@@ -221,17 +224,17 @@ namespace RaidCommanders.Reinforcement
 
             int alive = 0;
             int downed = 0;
-            int dead = 0;
+            int deadOrGone = 0;
 
             for (int i = 0; i < trackedRaiders.Count; i++)
             {
                 Pawn p = trackedRaiders[i];
-                if (p.Dead || p.Destroyed) dead++;
+                if (p.Dead || p.Destroyed || !p.Spawned) deadOrGone++;
                 else if (p.Downed) downed++;
-                else if (p.Spawned) alive++;
+                else alive++;
             }
 
-            return new CasualtyReport(alive, downed, dead, initialCount);
+            return new CasualtyReport(alive, downed, deadOrGone, initialCount);
         }
 
         private void TriggerCallForHelp()
@@ -291,7 +294,7 @@ namespace RaidCommanders.Reinforcement
             if (newRaiders.Count == 0)
                 return;
 
-            trackedRaiders.RemoveAll(p => p == null || p.Dead || p.Destroyed);
+            trackedRaiders.RemoveAll(p => p == null || p.Dead || p.Destroyed || !p.Spawned);
             trackedRaiders.AddRange(newRaiders);
             initialCount = trackedRaiders.Count;
             lastWaveArrivalTick = GenTicks.TicksGame;
@@ -350,7 +353,7 @@ namespace RaidCommanders.Reinforcement
                     useAvoidGridSmart: true,
                     canSteal: false
                 );
-                LordMaker.MakeNewLord(faction, chargeJob, map, chargeSquad);
+                RaidCommandersUtility.CreateInternalLord(faction, chargeJob, map, chargeSquad);
             }
 
             Messages.Message("RC_MsgCommanderChargeExhausted".Translate(commander.LabelShort), commander, MessageTypeDefOf.ThreatBig);

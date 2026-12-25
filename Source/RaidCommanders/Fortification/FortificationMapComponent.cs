@@ -13,7 +13,7 @@ namespace RaidCommanders.Fortification
     public class FortificationMapComponent : MapComponent
     {
         private const int FortCheckIntervalTicks = 60;
-        private const int MaterialDropWaitTicks = 180;
+        private const int MaterialDropWaitTicks = 120;
 
         private static readonly Material BarFilledMat = SolidColorMaterials.SimpleSolidColorMaterial(new Color(1f, 0.8f, 0.1f));
         private static readonly Material BarUnfilledMat = SolidColorMaterials.SimpleSolidColorMaterial(new Color(0.15f, 0.15f, 0.15f, 0.8f));
@@ -25,15 +25,27 @@ namespace RaidCommanders.Fortification
         {
         }
 
-        public bool HasPendingRaidForFaction(Faction faction)
+        public bool HasPendingOrActiveRaidForFaction(Faction faction)
         {
-            if (faction == null || pendingRaids == null)
+            if (faction == null)
                 return false;
 
-            for (int i = 0; i < pendingRaids.Count; i++)
+            if (pendingRaids != null)
             {
-                if (pendingRaids[i]?.faction == faction)
-                    return true;
+                for (int i = 0; i < pendingRaids.Count; i++)
+                {
+                    if (pendingRaids[i]?.faction == faction)
+                        return true;
+                }
+            }
+
+            if (activeBases != null)
+            {
+                for (int i = 0; i < activeBases.Count; i++)
+                {
+                    if (activeBases[i]?.fortFaction == faction)
+                        return true;
+                }
             }
 
             return false;
@@ -43,7 +55,6 @@ namespace RaidCommanders.Fortification
             Faction faction,
             Lord targetLord,
             List<Pawn> squad,
-            float raidPoints,
             bool isSiegeRaid,
             bool isBreachRaid)
         {
@@ -55,7 +66,6 @@ namespace RaidCommanders.Fortification
                 faction = faction,
                 targetLord = targetLord,
                 currentSquad = squad ?? new List<Pawn>(),
-                raidPoints = raidPoints,
                 isSiegeRaid = isSiegeRaid,
                 isBreachRaid = isBreachRaid
             });
@@ -83,9 +93,9 @@ namespace RaidCommanders.Fortification
                 data.reinforcementManager?.Tick();
 
                 Pawn commander = data.reinforcementManager?.Commander;
-                bool commanderDeadOrGone = commander == null || commander.Dead || commander.Destroyed || !commander.Spawned;
+                bool commanderGone = commander == null || commander.Dead || commander.Destroyed || !commander.Spawned || commander.IsPrisoner;
 
-                if (commanderDeadOrGone && !data.commanderDeathHandled)
+                if (commanderGone && !data.commanderDeathHandled)
                 {
                     data.commanderDeathHandled = true;
                     HandleCommanderDeath(data, commander);
@@ -100,13 +110,12 @@ namespace RaidCommanders.Fortification
                     data.blueprintsCleanedUp = true;
                 }
 
-                if (commanderDeadOrGone && !hasEngineer)
+                if (commanderGone && !hasEngineer)
                 {
                     activeBases.RemoveAt(i);
                     continue;
                 }
 
-                // Breach raids do not hold/build a static command post
                 if (data.isBreachRaid || !hasEngineer || !RaidCommandersMod.Settings.enableFortifications)
                     continue;
 
@@ -143,6 +152,19 @@ namespace RaidCommanders.Fortification
                     continue;
                 }
 
+                // Sync pawns from targetLord in case pawns were added after MakeNewLord
+                if (pending.targetLord?.ownedPawns != null)
+                {
+                    for (int k = 0; k < pending.targetLord.ownedPawns.Count; k++)
+                    {
+                        Pawn lp = pending.targetLord.ownedPawns[k];
+                        if (lp != null && !lp.Dead && lp.RaceProps?.Humanlike == true && !pending.currentSquad.Contains(lp))
+                        {
+                            pending.currentSquad.Add(lp);
+                        }
+                    }
+                }
+
                 pending.currentSquad.RemoveAll(p => p == null || p.Dead || p.Destroyed);
                 if (pending.currentSquad.Count == 0)
                 {
@@ -171,14 +193,7 @@ namespace RaidCommanders.Fortification
 
         private void ExecuteRaidPromotion(PendingRaidData pending)
         {
-            // Exclude drop-pod raids (if spawned far from map edge while raid just entered)
-            IntVec3 squadCenter = ComputeSpawnedSquadCenter(pending.currentSquad);
-            if (!pending.isSiegeRaid && squadCenter.DistanceToEdge(map) > 28)
-            {
-                RaidCommandersUtility.DebugLog($"Skipped raid at {squadCenter} (likely drop-pod insertion, edgeDist={squadCenter.DistanceToEdge(map)}).");
-                return;
-            }
-
+            float actualPoints = 0f;
             List<Pawn> pool = new List<Pawn>();
             for (int i = 0; i < pending.currentSquad.Count; i++)
             {
@@ -186,20 +201,29 @@ namespace RaidCommanders.Fortification
                 if (p != null && !p.Dead && p.Spawned && p.RaceProps?.Humanlike == true && !RaidCommandersUtility.HasAnySpecialRole(p))
                 {
                     pool.Add(p);
+                    if (p.kindDef != null)
+                        actualPoints += p.kindDef.combatPower;
                 }
             }
 
-            if (pool.Count < 2)
+            float threshold = RaidCommandersMod.Settings.commanderSpawnPoints;
+            if (pool.Count < 2 || actualPoints < threshold * 0.95f)
                 return;
 
-            RoleQuota quota = UnitPromoter.ComputeQuota(pending.raidPoints, pending.isSiegeRaid);
+            // Exclude drop-pod raids (spawned far inland away from map edge)
+            IntVec3 squadCenter = ComputeSpawnedSquadCenter(pool);
+            if (!pending.isSiegeRaid && squadCenter.DistanceToEdge(map) > 28)
+            {
+                RaidCommandersUtility.DebugLog($"Skipped raid at {squadCenter} (drop-pod insertion, edgeDist={squadCenter.DistanceToEdge(map)}).");
+                return;
+            }
+
+            RoleQuota quota = UnitPromoter.ComputeQuota(actualPoints, pending.isSiegeRaid);
             int cursor = 0;
 
-            // 1. 指挥官 (1)
             Pawn commander = pool[cursor++];
             UnitPromoter.PromoteToRole(commander, UnitRole.Commander, 1, pending.faction);
 
-            // 2. 警卫员 (固定 3 名，受限于可用人数)
             List<Pawn> guards = new List<Pawn>();
             for (int i = 1; i <= quota.Guards && cursor < pool.Count; i++)
             {
@@ -208,7 +232,6 @@ namespace RaidCommanders.Fortification
                 guards.Add(g);
             }
 
-            // 3. 工程兵 (1~3)
             List<Pawn> engineers = new List<Pawn>();
             for (int i = 1; i <= quota.Engineers && cursor < pool.Count; i++)
             {
@@ -217,7 +240,6 @@ namespace RaidCommanders.Fortification
                 engineers.Add(e);
             }
 
-            // 4. 医疗兵 (1~5)
             int medicCount = 0;
             for (int i = 1; i <= quota.Medics && cursor < pool.Count; i++)
             {
@@ -226,7 +248,6 @@ namespace RaidCommanders.Fortification
                 medicCount++;
             }
 
-            // 5. 狙击手 (1~5)
             int sniperCount = 0;
             for (int i = 1; i <= quota.Snipers && cursor < pool.Count; i++)
             {
@@ -235,7 +256,6 @@ namespace RaidCommanders.Fortification
                 sniperCount++;
             }
 
-            // 6. 侦查员 (仅迫击炮袭击)
             int scoutCount = 0;
             for (int i = 1; i <= quota.Scouts && cursor < pool.Count; i++)
             {
@@ -244,7 +264,6 @@ namespace RaidCommanders.Fortification
                 scoutCount++;
             }
 
-            // 解析指挥模式
             RaidCommandMode configured = RaidCommandersMod.Settings.commandMode;
             RaidCommandMode resolvedMode = configured == RaidCommandMode.Random
                 ? (RaidCommandMode)Rand.RangeInclusive(0, 2)
@@ -252,38 +271,40 @@ namespace RaidCommanders.Fortification
 
             IntVec3 baseCenter = FindSuitableCommandPostNearRaidDirection(squadCenter);
 
-            // 非破墙袭击：指挥官、警卫员、工程兵先在阵地建立防卫 Lord；破墙袭击直接随主部队破墙进攻
+            // 非破墙袭击：指挥官+警卫员进入独立防卫 Lord，工程兵进入独立施工 Lord（避免与 DefendPoint 冲突）
             if (!pending.isBreachRaid)
             {
                 List<Pawn> commandGroup = new List<Pawn> { commander };
                 commandGroup.AddRange(guards);
-                commandGroup.AddRange(engineers);
-
-                for (int i = 0; i < commandGroup.Count; i++)
-                {
-                    Pawn p = commandGroup[i];
-                    Lord existingLord = p.GetLord();
-                    existingLord?.RemovePawn(p);
-                }
+                DetachFromLords(commandGroup);
 
                 LordJob_DefendPoint defendJob = new LordJob_DefendPoint(
                     baseCenter,
-                    wanderRadius: 5f,
+                    wanderRadius: 4.5f,
                     isCaravanSendable: false,
                     addFleeToil: false
                 );
-                LordMaker.MakeNewLord(pending.faction, defendJob, map, commandGroup);
+                RaidCommandersUtility.CreateInternalLord(pending.faction, defendJob, map, commandGroup);
+
+                if (engineers.Count > 0 && RaidCommandersMod.Settings.enableFortifications)
+                {
+                    DetachFromLords(engineers);
+                    LordJob_DefendPoint engMoveJob = new LordJob_DefendPoint(
+                        baseCenter,
+                        wanderRadius: 6f,
+                        isCaravanSendable: false,
+                        addFleeToil: false
+                    );
+                    RaidCommandersUtility.CreateInternalLord(pending.faction, engMoveJob, map, engineers);
+                }
             }
 
-            // 剩余普通袭击者用于伤亡比监控
             List<Pawn> frontlineRaiders = new List<Pawn>();
-            for (int i = 0; i < pending.currentSquad.Count; i++)
+            for (int i = 0; i < pool.Count; i++)
             {
-                Pawn p = pending.currentSquad[i];
+                Pawn p = pool[i];
                 if (p != null && p != commander && !guards.Contains(p))
-                {
                     frontlineRaiders.Add(p);
-                }
             }
 
             CommanderFortData fort = new CommanderFortData
@@ -304,7 +325,7 @@ namespace RaidCommanders.Fortification
                 pending.faction,
                 pending.targetLord,
                 frontlineRaiders,
-                pending.raidPoints,
+                actualPoints,
                 resolvedMode
             );
 
@@ -336,7 +357,6 @@ namespace RaidCommanders.Fortification
                 Messages.Message("RC_MsgCommanderKilledCancelled".Translate(cmdName), MessageTypeDefOf.PositiveEvent);
             }
 
-            // 指挥官阵亡：30% 概率剩余部队直接撤退，10% 概率发动全员死亡冲锋
             float roll = Rand.Value;
             if (roll < 0.30f)
             {
@@ -361,7 +381,7 @@ namespace RaidCommanders.Fortification
 
             DetachFromLords(survivors);
             LordJob_ExitMapBest exitJob = new LordJob_ExitMapBest(LocomotionUrgency.Sprint, canDig: false, canDefendSelf: true);
-            LordMaker.MakeNewLord(faction, exitJob, map, survivors);
+            RaidCommandersUtility.CreateInternalLord(faction, exitJob, map, survivors);
         }
 
         private void ForceFactionRaidersDeathCharge(Faction faction)
@@ -382,7 +402,7 @@ namespace RaidCommanders.Fortification
                 useAvoidGridSmart: true,
                 canSteal: false
             );
-            LordMaker.MakeNewLord(faction, chargeJob, map, survivors);
+            RaidCommandersUtility.CreateInternalLord(faction, chargeJob, map, survivors);
         }
 
         private List<Pawn> CollectLivingFactionHumanlikes(Faction faction)
@@ -392,10 +412,8 @@ namespace RaidCommanders.Fortification
             for (int i = 0; i < all.Count; i++)
             {
                 Pawn p = all[i];
-                if (p != null && !p.Dead && !p.Downed && p.Faction == faction && p.RaceProps?.Humanlike == true)
-                {
+                if (p != null && !p.Dead && !p.Downed && !p.IsPrisoner && p.Faction == faction && p.RaceProps?.Humanlike == true)
                     list.Add(p);
-                }
             }
             return list;
         }
@@ -428,7 +446,7 @@ namespace RaidCommanders.Fortification
                     }
                     else
                     {
-                        TransitionEngineersToBreachAssault(data);
+                        TransitionEngineersToBreachAssault(data, forceSiegeHold: data.isSiegeRaid);
                     }
                 }
                 return;
@@ -436,28 +454,165 @@ namespace RaidCommanders.Fortification
 
             if (data.state == FortState.BuildingFrames)
             {
-                AssignDutyToEngineers(data, DutyDefOf.Build, IntVec3.Invalid);
+                DriveEngineersConstruction(data);
 
                 if (!HasRemainingPlannedWork(data))
                 {
                     Messages.Message("RC_MsgFortConstructionFinished".Translate(), new TargetInfo(data.baseCenter, map), MessageTypeDefOf.ThreatSmall);
-                    TransitionEngineersToBreachAssault(data);
+                    TransitionEngineersToBreachAssault(data, forceSiegeHold: data.isSiegeRaid);
+                }
+                return;
+            }
+
+            // Siege engineers hold near command post until siege shifts to assault, then join breach assault
+            if (data.state == FortState.BreachingOrFinished && data.isSiegeRaid && HasSiegeShiftedToAssault(data.fortFaction))
+            {
+                data.isSiegeRaid = false;
+                TransitionEngineersToBreachAssault(data, forceSiegeHold: false);
+            }
+        }
+
+        private bool HasSiegeShiftedToAssault(Faction faction)
+        {
+            if (faction == null || map?.lordManager == null)
+                return true;
+
+            List<Lord> lords = map.lordManager.lords;
+            for (int i = 0; i < lords.Count; i++)
+            {
+                Lord l = lords[i];
+                if (l != null && l.faction == faction && l.CurLordToil != null)
+                {
+                    string toilName = l.CurLordToil.GetType().Name;
+                    if (toilName.IndexOf("Siege", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Directly drives idle engineers to haul supplies and finish planned blueprints/frames
+        /// so LordToil_DefendPoint never stalls construction.
+        /// </summary>
+        private void DriveEngineersConstruction(CommanderFortData data)
+        {
+            if (data.plan == null || data.plan.structures == null)
+                return;
+
+            for (int i = 0; i < data.engineers.Count; i++)
+            {
+                Pawn eng = data.engineers[i];
+                if (eng == null || eng.Dead || eng.Downed || !eng.Spawned || eng.mindState == null)
+                    continue;
+
+                if (eng.mindState.duty == null || eng.mindState.duty.def != DutyDefOf.Build)
+                {
+                    eng.mindState.duty = new PawnDuty(DutyDefOf.Build);
+                }
+
+                // If already hauling or building a frame, let them finish
+                if (eng.CurJobDef == JobDefOf.FinishFrame || eng.CurJobDef == JobDefOf.HaulToContainer)
+                    continue;
+
+                Thing workTarget = FindNearestPlannedBlueprintOrFrame(data, eng);
+                if (workTarget == null)
+                    continue;
+
+                if (workTarget is IConstructible constructible)
+                {
+                    ThingDef neededDef = null;
+                    int neededCount = 0;
+                    List<ThingDefCountClass> costs = constructible.TotalMaterialCost();
+                    if (costs != null)
+                    {
+                        for (int c = 0; c < costs.Count; c++)
+                        {
+                            ThingDefCountClass cost = costs[c];
+                            if (cost?.thingDef == null)
+                                continue;
+                            int rem = constructible.ThingCountNeeded(cost.thingDef);
+                            if (rem > 0)
+                            {
+                                neededDef = cost.thingDef;
+                                neededCount = rem;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (neededDef != null && neededCount > 0)
+                    {
+                        Thing supply = GenClosest.ClosestThingReachable(
+                            eng.Position,
+                            map,
+                            ThingRequest.ForDef(neededDef),
+                            PathEndMode.ClosestTouch,
+                            TraverseParms.For(eng),
+                            maxDistance: 25f
+                        );
+
+                        if (supply != null)
+                        {
+                            Job haulJob = JobMaker.MakeJob(JobDefOf.HaulToContainer, supply, workTarget);
+                            haulJob.count = Mathf.Min(supply.stackCount, neededCount);
+                            eng.jobs?.TryTakeOrderedJob(haulJob, JobTag.Misc);
+                        }
+                    }
+                    else if (workTarget is Frame readyFrame)
+                    {
+                        Job buildJob = JobMaker.MakeJob(JobDefOf.FinishFrame, readyFrame);
+                        eng.jobs?.TryTakeOrderedJob(buildJob, JobTag.Misc);
+                    }
                 }
             }
         }
 
-        /// <summary>
-        /// Once the 13x13 command post is complete, engineers stop building and switch
-        /// to sapping/breaching walls (avoiding friendly fort, targeting walls or turrets).
-        /// </summary>
-        private void TransitionEngineersToBreachAssault(CommanderFortData data)
+        private Thing FindNearestPlannedBlueprintOrFrame(CommanderFortData data, Pawn eng)
+        {
+            Thing best = null;
+            float bestDistSq = float.MaxValue;
+
+            for (int i = 0; i < data.plan.structures.Count; i++)
+            {
+                IntVec3 pos = data.plan.structures[i].position;
+                if (!pos.InBounds(map))
+                    continue;
+
+                List<Thing> things = pos.GetThingList(map);
+                for (int j = 0; j < things.Count; j++)
+                {
+                    Thing t = things[j];
+                    if (t != null && !t.Destroyed && t.Faction == data.fortFaction && (t is Frame || t is Blueprint_Build))
+                    {
+                        float dSq = (pos - eng.Position).LengthHorizontalSquared;
+                        if (dSq < bestDistSq && eng.CanReach(t, PathEndMode.Touch, Danger.Deadly))
+                        {
+                            bestDistSq = dSq;
+                            best = t;
+                        }
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private void TransitionEngineersToBreachAssault(CommanderFortData data, bool forceSiegeHold)
         {
             data.state = FortState.BreachingOrFinished;
 
-            // Siege raids keep engineers near the command post while bombardment is active
-            if (data.isSiegeRaid)
+            if (forceSiegeHold)
             {
-                AssignDutyToEngineers(data, DutyDefOf.Defend, data.baseCenter);
+                for (int i = 0; i < data.engineers.Count; i++)
+                {
+                    Pawn eng = data.engineers[i];
+                    if (eng?.mindState != null && !eng.Dead && !eng.Downed)
+                    {
+                        eng.mindState.duty = new PawnDuty(DutyDefOf.Defend, data.baseCenter, radius: 5f);
+                    }
+                }
                 return;
             }
 
@@ -468,6 +623,7 @@ namespace RaidCommanders.Fortification
                 if (e != null && !e.Dead && !e.Downed && e.Spawned)
                 {
                     e.GetLord()?.RemovePawn(e);
+                    e.jobs?.StopAll(false);
                     readyEngineers.Add(e);
                 }
             }
@@ -483,7 +639,7 @@ namespace RaidCommanders.Fortification
                     canSteal: false,
                     breachers: true
                 );
-                LordMaker.MakeNewLord(data.fortFaction, breachJob, map, readyEngineers);
+                RaidCommandersUtility.CreateInternalLord(data.fortFaction, breachJob, map, readyEngineers);
             }
         }
 
@@ -517,7 +673,6 @@ namespace RaidCommanders.Fortification
                 }
             }
 
-            // 策划要求：材料充足、低性能开销，且默认禁止玩家小人拾取
             foreach (KeyValuePair<ThingDef, int> kv in totals)
             {
                 int remaining = Mathf.CeilToInt(kv.Value * 1.25f);
@@ -622,23 +777,6 @@ namespace RaidCommanders.Fortification
             }
         }
 
-        private static void AssignDutyToEngineers(CommanderFortData data, DutyDef dutyDef, IntVec3 focus)
-        {
-            for (int i = 0; i < data.engineers.Count; i++)
-            {
-                Pawn eng = data.engineers[i];
-                if (eng == null || eng.Dead || eng.Downed || !eng.Spawned || eng.mindState == null)
-                    continue;
-
-                if (eng.mindState.duty == null || eng.mindState.duty.def != dutyDef)
-                {
-                    eng.mindState.duty = focus.IsValid
-                        ? new PawnDuty(dutyDef, focus, radius: 5f)
-                        : new PawnDuty(dutyDef);
-                }
-            }
-        }
-
         private IntVec3 ComputeSpawnedSquadCenter(List<Pawn> squad)
         {
             int sumX = 0;
@@ -666,10 +804,6 @@ namespace RaidCommanders.Fortification
             return avg.IsValid ? avg : map.Center;
         }
 
-        /// <summary>
-        /// Places command post along the raid entry direction (slightly inward from edge
-        /// so a 13x13 perimeter fits cleanly without drifting off the raid axis).
-        /// </summary>
         private IntVec3 FindSuitableCommandPostNearRaidDirection(IntVec3 squadCenter)
         {
             Vector3 toCenter = (map.Center - squadCenter).ToVector3();
@@ -729,7 +863,7 @@ namespace RaidCommanders.Fortification
                     continue;
 
                 Pawn cmd = data.reinforcementManager.Commander;
-                if (cmd == null || !cmd.Spawned || cmd.Dead || cmd.Fogged())
+                if (cmd == null || !cmd.Spawned || cmd.Dead || cmd.Downed || cmd.Fogged())
                     continue;
 
                 Vector3 drawPos = cmd.DrawPos;

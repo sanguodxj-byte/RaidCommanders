@@ -25,7 +25,7 @@ namespace RaidCommanders.Fortification
         {
         }
 
-        public bool HasPendingOrActiveRaidForFaction(Faction faction)
+        public bool HasPendingOrActiveCommanderForFaction(Faction faction)
         {
             if (faction == null)
                 return false;
@@ -43,8 +43,13 @@ namespace RaidCommanders.Fortification
             {
                 for (int i = 0; i < activeBases.Count; i++)
                 {
-                    if (activeBases[i]?.fortFaction == faction)
-                        return true;
+                    CommanderFortData b = activeBases[i];
+                    if (b?.fortFaction == faction)
+                    {
+                        Pawn cmd = b.reinforcementManager?.Commander;
+                        if (cmd != null && !cmd.Dead && !cmd.Destroyed && cmd.Spawned && !cmd.IsPrisoner)
+                            return true;
+                    }
                 }
             }
 
@@ -55,6 +60,7 @@ namespace RaidCommanders.Fortification
             Faction faction,
             Lord targetLord,
             List<Pawn> squad,
+            float raidPoints,
             bool isSiegeRaid,
             bool isBreachRaid)
         {
@@ -66,6 +72,7 @@ namespace RaidCommanders.Fortification
                 faction = faction,
                 targetLord = targetLord,
                 currentSquad = squad ?? new List<Pawn>(),
+                raidPoints = raidPoints,
                 isSiegeRaid = isSiegeRaid,
                 isBreachRaid = isBreachRaid
             });
@@ -193,7 +200,7 @@ namespace RaidCommanders.Fortification
 
         private void ExecuteRaidPromotion(PendingRaidData pending)
         {
-            float actualPoints = 0f;
+            float summedCombatPower = 0f;
             List<Pawn> pool = new List<Pawn>();
             for (int i = 0; i < pending.currentSquad.Count; i++)
             {
@@ -202,23 +209,22 @@ namespace RaidCommanders.Fortification
                 {
                     pool.Add(p);
                     if (p.kindDef != null)
-                        actualPoints += p.kindDef.combatPower;
+                        summedCombatPower += p.kindDef.combatPower;
                 }
             }
 
-            float threshold = RaidCommandersMod.Settings.commanderSpawnPoints;
-            if (pool.Count < 2 || actualPoints < threshold * 0.95f)
-                return;
-
-            // Exclude drop-pod raids (spawned far inland away from map edge)
-            IntVec3 squadCenter = ComputeSpawnedSquadCenter(pool);
-            if (!pending.isSiegeRaid && squadCenter.DistanceToEdge(map) > 28)
+            // Use exact IncidentParms.points when available; fallback to summed combat power only if bypassed
+            float effectivePoints = pending.raidPoints > 0f ? pending.raidPoints : summedCombatPower;
+            float threshold = Mathf.Max(RaidCommandersSettings.MinSpawnPoints, RaidCommandersMod.Settings.commanderSpawnPoints);
+            if (pool.Count < 2 || effectivePoints < threshold)
             {
-                RaidCommandersUtility.DebugLog($"Skipped raid at {squadCenter} (drop-pod insertion, edgeDist={squadCenter.DistanceToEdge(map)}).");
+                RaidCommandersUtility.DebugLog($"Skipped raid ({pending.faction?.Name}): effectivePts={effectivePoints:F0} < threshold={threshold:F0} (sumPower={summedCombatPower:F0}, pool={pool.Count}).");
                 return;
             }
 
-            RoleQuota quota = UnitPromoter.ComputeQuota(actualPoints, pending.isSiegeRaid);
+            IntVec3 squadCenter = ComputeSpawnedSquadCenter(pool);
+
+            RoleQuota quota = UnitPromoter.ComputeQuota(effectivePoints, pending.isSiegeRaid);
             int cursor = 0;
 
             Pawn commander = pool[cursor++];
@@ -325,7 +331,7 @@ namespace RaidCommanders.Fortification
                 pending.faction,
                 pending.targetLord,
                 frontlineRaiders,
-                actualPoints,
+                effectivePoints,
                 resolvedMode
             );
 
@@ -557,6 +563,7 @@ namespace RaidCommanders.Fortification
                         {
                             Job haulJob = JobMaker.MakeJob(JobDefOf.HaulToContainer, supply, workTarget);
                             haulJob.count = Mathf.Min(supply.stackCount, neededCount);
+                            haulJob.ignoreForbidden = true;
                             eng.jobs?.TryTakeOrderedJob(haulJob, JobTag.Misc);
                         }
                     }

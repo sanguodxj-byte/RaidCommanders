@@ -1,3 +1,4 @@
+using UnityEngine;
 using Verse;
 
 namespace RaidCommanders.Core
@@ -13,6 +14,8 @@ namespace RaidCommanders.Core
     public class RaidCommandersSettings : ModSettings
     {
         public const int InfiniteWavesValue = 11;
+        public const float MinSpawnPoints = 4000f;
+        public const float MaxSpawnPoints = 30000f;
 
         public bool enableMod = true;
         public float commanderSpawnPoints = 5000f;
@@ -70,6 +73,8 @@ namespace RaidCommanders.Core
             Scribe_Values.Look(ref enableFortifications, "enableFortifications", true);
             Scribe_Values.Look(ref enableTacticalAI, "enableTacticalAI", true);
             Scribe_Values.Look(ref debugLogging, "debugLogging", false);
+
+            commanderSpawnPoints = Mathf.Clamp(commanderSpawnPoints, MinSpawnPoints, MaxSpawnPoints);
         }
     }
 }

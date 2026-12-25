@@ -336,6 +336,20 @@ namespace RaidCommanders.Reinforcement
                 chargeSquad.Add(commander);
             }
 
+            // Explicitly include all living guards from parentFort so they never get left behind
+            if (parentFort?.guards != null)
+            {
+                for (int i = 0; i < parentFort.guards.Count; i++)
+                {
+                    Pawn g = parentFort.guards[i];
+                    if (g != null && !g.Dead && !g.Downed && g.Spawned && !chargeSquad.Contains(g))
+                    {
+                        g.GetLord()?.RemovePawn(g);
+                        chargeSquad.Add(g);
+                    }
+                }
+            }
+
             for (int i = 0; i < chargeSquad.Count; i++)
             {
                 Pawn p = chargeSquad[i];

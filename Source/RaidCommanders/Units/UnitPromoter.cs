@@ -126,8 +126,14 @@ namespace RaidCommanders.Units
             if (pawn.workSettings != null)
             {
                 pawn.workSettings.EnableAndInitialize();
+                // Disable all unrelated work types (especially Firefighter) so Engineers focus strictly on construction
+                List<WorkTypeDef> allWorkTypes = DefDatabase<WorkTypeDef>.AllDefsListForReading;
+                for (int i = 0; i < allWorkTypes.Count; i++)
+                {
+                    pawn.workSettings.SetPriority(allWorkTypes[i], 0);
+                }
                 pawn.workSettings.SetPriority(WorkTypeDefOf.Construction, 1);
-                pawn.workSettings.SetPriority(WorkTypeDefOf.Hauling, 1);
+                pawn.workSettings.SetPriority(WorkTypeDefOf.Hauling, 2);
             }
             RaidCommandersUtility.AddHediffSafe(pawn, RaidCommandersDefOf.RC_EngineerBuff);
             EnsureRangedGun(pawn, "Gun_HeavySMG");

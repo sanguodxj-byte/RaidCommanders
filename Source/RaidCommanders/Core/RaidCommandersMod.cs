@@ -46,7 +46,7 @@ namespace RaidCommanders.Core
             GUI.color = Color.gray;
             list.Label("RC_SettingsSpawnPointsHint".Translate());
             GUI.color = prevColor;
-            Settings.commanderSpawnPoints = Mathf.Round(list.Slider(Settings.commanderSpawnPoints, 1000f, 30000f) / 250f) * 250f;
+            Settings.commanderSpawnPoints = Mathf.Round(list.Slider(Settings.commanderSpawnPoints, RaidCommandersSettings.MinSpawnPoints, RaidCommandersSettings.MaxSpawnPoints) / 250f) * 250f;
 
             if (list.ButtonText("RC_SettingsCommandMode".Translate(GetCommandModeLabel(Settings.commandMode))))
             {

@@ -10,6 +10,29 @@ using Verse.AI.Group;
 
 namespace RaidCommanders.Patches
 {
+    /// <summary>
+    /// Captures exact IncidentParms (real raid points and raidArrivalMode) during
+    /// IncidentWorker_Raid.TryExecuteWorker so threshold matching is 100% accurate
+    /// regardless of strategy pointsFactor (e.g. Siege/Breach/Sapper) and drop-pod raids
+    /// are cleanly excluded without misclassifying multi-group walk-in raids.
+    /// </summary>
+    [HarmonyPatch(typeof(IncidentWorker_Raid), "TryExecuteWorker")]
+    public static class Patch_IncidentWorkerRaid_Context
+    {
+        [ThreadStatic]
+        public static IncidentParms CurrentRaidParms;
+
+        public static void Prefix(IncidentParms parms)
+        {
+            CurrentRaidParms = parms;
+        }
+
+        public static void Finalizer()
+        {
+            CurrentRaidParms = null;
+        }
+    }
+
     [HarmonyPatch(typeof(LordMaker), nameof(LordMaker.MakeNewLord))]
     public static class Patch_LordMaker_MakeNewLord
     {
@@ -33,16 +56,28 @@ namespace RaidCommanders.Patches
                 if (!RaidCommandersUtility.IsSupportedVanillaRaidJob(jobTypeName, out bool isSiege, out bool isBreach))
                     return;
 
-                // Prevent re-intercepting if this faction already has an active or pending commander on this map
+                // Exclude drop-pod raids accurately using IncidentParms.raidArrivalMode
+                IncidentParms parms = Patch_IncidentWorkerRaid_Context.CurrentRaidParms;
+                float raidPoints = 0f;
+                if (parms != null && (parms.faction == null || parms.faction == faction))
+                {
+                    raidPoints = parms.points;
+                    if (!isSiege && IsDropPodArrivalMode(parms.raidArrivalMode))
+                    {
+                        RaidCommandersUtility.DebugLog($"Skipped drop-pod raid (mode={parms.raidArrivalMode?.defName}).");
+                        return;
+                    }
+                }
+
+                // Per-faction uniqueness: each faction may have at most 1 Commander on the map,
+                // while different hostile factions can each have their own Commander simultaneously.
                 if (RaidCommandersUtility.HasActiveCommanderOnMap(map, faction))
                     return;
 
                 FortificationMapComponent comp = map.GetComponent<FortificationMapComponent>();
-                if (comp == null || comp.HasPendingOrActiveRaidForFaction(faction))
+                if (comp == null || comp.HasPendingOrActiveCommanderForFaction(faction))
                     return;
 
-                // Gather starting pawns if already attached; if pawns are added right after MakeNewLord,
-                // FortificationMapComponent will resolve them from targetLord.ownedPawns on the next tick.
                 List<Pawn> raiders = new List<Pawn>();
                 if (__result.ownedPawns != null)
                 {
@@ -56,13 +91,25 @@ namespace RaidCommanders.Patches
                     }
                 }
 
-                comp.RegisterPendingRaid(faction, __result, raiders, isSiege, isBreach);
-                RaidCommandersUtility.DebugLog($"Registered raid candidate: job={jobTypeName}, initialCount={raiders.Count}, siege={isSiege}, breach={isBreach}.");
+                comp.RegisterPendingRaid(faction, __result, raiders, raidPoints, isSiege, isBreach);
+                RaidCommandersUtility.DebugLog($"Registered raid candidate: faction={faction.Name}, job={jobTypeName}, parmsPts={raidPoints:F0}, initialCount={raiders.Count}, siege={isSiege}, breach={isBreach}.");
             }
             catch (Exception ex)
             {
                 Log.Error($"[RaidCommanders] Error in Patch_LordMaker_MakeNewLord: {ex}");
             }
+        }
+
+        private static bool IsDropPodArrivalMode(PawnsArrivalModeDef mode)
+        {
+            if (mode == null)
+                return false;
+
+            string name = mode.defName;
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            return name.IndexOf("Drop", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }

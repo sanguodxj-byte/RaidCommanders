@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Six Tactical Roles -->
+  <RC_RoleCommander>Commander</RC_RoleCommander>
+  <RC_RoleGuard>Guard</RC_RoleGuard>
+  <RC_RoleEngineer>Engineer</RC_RoleEngineer>
+  <RC_RoleMedic>Medic</RC_RoleMedic>
+  <RC_RoleSniper>Sniper</RC_RoleSniper>
+  <RC_RoleScout>Scout</RC_RoleScout>
+
+  <!-- Command Modes -->
+  <RC_CommandMode_Normal>Normal (Vanilla 30%-70% retreat)</RC_CommandMode_Normal>
+  <RC_CommandMode_Firm>Firm (Retreat threshold raised to 70%-85%)</RC_CommandMode_Firm>
+  <RC_CommandMode_FightToDeath>Fight to Death (No casualty retreat while Commander lives)</RC_CommandMode_FightToDeath>
+  <RC_CommandMode_Random>Random (Pick one of three)</RC_CommandMode_Random>
+
+  <!-- Mod Settings UI -->
+  <RC_SettingsCategory>Raid Commanders &amp; Tactical Units</RC_SettingsCategory>
+  <RC_SettingsEnableMod>Enable Raid Commanders &amp; Tactical Units</RC_SettingsEnableMod>
+  <RC_SettingsSpawnPoints>Minimum Raid Points for Commander: {0}</RC_SettingsSpawnPoints>
+  <RC_SettingsSpawnPointsHint>Applies only to Industrial+ hostile humanlike ground raids. Excludes drop-pod, friendly, mechanoid, insect, animal, and Anomaly raids.</RC_SettingsSpawnPointsHint>
+  <RC_SettingsCommandMode>Raid Command Mode: {0}</RC_SettingsCommandMode>
+
+  <RC_SettingsHeaderReinforcement>Reinforcement Settings</RC_SettingsHeaderReinforcement>
+  <RC_SettingsCasualtyRatio>Casualty Ratio to Call Reinforcements: {0}%</RC_SettingsCasualtyRatio>
+  <RC_SettingsWavesMin>Minimum Reinforcement Waves: {0}</RC_SettingsWavesMin>
+  <RC_SettingsWavesMax>Maximum Reinforcement Waves: {0}</RC_SettingsWavesMax>
+  <RC_SettingsWavesMaxInfinite>MAX (Unlimited)</RC_SettingsWavesMaxInfinite>
+  <RC_SettingsPointsMin>Minimum Reinforcement Points Ratio: {0}%</RC_SettingsPointsMin>
+  <RC_SettingsPointsMax>Maximum Reinforcement Points Ratio: {0}%</RC_SettingsPointsMax>
+  <RC_SettingsFirstWaveImmediate>First Reinforcement Arrives Immediately (subsequent waves use random delay)</RC_SettingsFirstWaveImmediate>
+  <RC_SettingsDelayMin>Minimum Reinforcement Delay: {0}h (0 = immediate)</RC_SettingsDelayMin>
+  <RC_SettingsDelayMax>Maximum Reinforcement Delay: {0}h</RC_SettingsDelayMax>
+
+  <RC_SettingsHeaderTactics>Fortification &amp; Unit Tactics</RC_SettingsHeaderTactics>
+  <RC_SettingsEnableFortifications>Enable 13x13 Sandbag Command Post (4-way 3-cell openings)</RC_SettingsEnableFortifications>
+  <RC_SettingsEnableTacticalAI>Enable Medic Rescue / Sniper Kiting / Scout Spotting / Cover AI</RC_SettingsEnableTacticalAI>
+  <RC_SettingsDebugLogging>Enable Verbose Debug Logging</RC_SettingsDebugLogging>
+  <RC_SettingsResetDefaults>Reset to Defaults</RC_SettingsResetDefaults>
+
+  <!-- Letters & Messages -->
+  <RC_LetterCommanderArrivedTitle>Hostile Command Structure Arrived</RC_LetterCommanderArrivedTitle>
+  <RC_LetterCommanderArrivedDesc>Raiders from {0} are led by Commander {1} with tactical specialists: {2}.\n\nCommand Mode: {3}.\nWhile the Commander survives, they hold their command post and call reinforcements on heavy casualties. Eliminate the Commander to cancel reinforcements and break enemy morale!</RC_LetterCommanderArrivedDesc>
+
+  <RC_LetterReinforcementCalledTitle>Enemy Commander Called Reinforcements</RC_LetterReinforcementCalledTitle>
+  <RC_LetterReinforcementCalledDesc>Commander {0} detected heavy frontline casualties and called for reinforcements!\n\nWave {2} will arrive in approximately {1} hours. Kill the Commander before arrival to cancel this wave.</RC_LetterReinforcementCalledDesc>
+
+  <RC_LetterReinforcementArrivedTitle>Enemy Reinforcement Wave {0} Arrived</RC_LetterReinforcementArrivedTitle>
+  <RC_LetterReinforcementArrivedDesc>Under Commander {1}'s orders, reinforcement wave {0} ({2} standard combatants, no special units) has entered the battlefield!</RC_LetterReinforcementArrivedDesc>
+
+  <RC_MsgMaterialsCalled>Enemy engineers reached the command post and called in sandbag supplies...</RC_MsgMaterialsCalled>
+  <RC_MsgFortConstructionStarted>Enemy sandbag supplies arrived. Engineers are constructing a 13x13 command post!</RC_MsgFortConstructionStarted>
+  <RC_MsgFortConstructionFinished>Enemy command post complete. Engineers are shifting to wall-breaching assault!</RC_MsgFortConstructionFinished>
+  <RC_MsgCommanderKilledRetreat>Enemy Commander {0} was killed! Enemy command collapsed and survivors are retreating!</RC_MsgCommanderKilledRetreat>
+  <RC_MsgCommanderKilledCharge>Enemy Commander {0} was killed! Remaining raiders launched an all-out death charge!</RC_MsgCommanderKilledCharge>
+  <RC_MsgCommanderKilledCancelled>Enemy Commander {0} was killed! Pending reinforcements have been cancelled!</RC_MsgCommanderKilledCancelled>
+  <RC_MsgCommanderChargeExhausted>Commander {0} has no reinforcements left and led the guards in a death charge!</RC_MsgCommanderChargeExhausted>
+  <RC_MsgCommanderRefusedRetreat>Commander {0} overruled the retreat order and rallied the force to fight on!</RC_MsgCommanderRefusedRetreat>
+  <RC_MsgScoutMarkedTarget>An enemy artillery spotter has marked {0}, greatly increasing enemy mortar accuracy!</RC_MsgScoutMarkedTarget>
+</LanguageData>

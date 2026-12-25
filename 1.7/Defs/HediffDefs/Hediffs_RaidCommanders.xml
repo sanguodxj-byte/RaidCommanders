@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!-- 指挥官：60% 减伤、瞄准速度 +20% -->
+  <HediffDef>
+    <defName>RC_CommanderBuff</defName>
+    <label>raid commander</label>
+    <description>Hostile battlefield commander. Receives 60% incoming damage reduction and 20% faster aiming, coordinates fortifications and reinforcement waves, and switches automatically between ranged and melee weapons.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <defaultLabelColor>(1.0, 0.82, 0.2)</defaultLabelColor>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+        <statFactors>
+          <IncomingDamageFactor>0.40</IncomingDamageFactor>
+          <AimingDelayFactor>0.80</AimingDelayFactor>
+        </statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <!-- 警卫员：30% 减伤 -->
+  <HediffDef>
+    <defName>RC_GuardBuff</defName>
+    <label>commander's guard</label>
+    <description>Personal escort assigned to protect the Raid Commander. Receives 30% incoming damage reduction.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <defaultLabelColor>(0.92, 0.48, 0.32)</defaultLabelColor>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+        <statFactors>
+          <IncomingDamageFactor>0.70</IncomingDamageFactor>
+        </statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <!-- 工程兵：+50% 建造速度、+20% 移动速度 -->
+  <HediffDef>
+    <defName>RC_EngineerBuff</defName>
+    <label>combat engineer</label>
+    <description>Battlefield fortification and breaching specialist. Grants +50% construction speed and +20% movement speed.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <defaultLabelColor>(0.45, 0.9, 0.5)</defaultLabelColor>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+        <statOffsets>
+          <ConstructionSpeed>0.50</ConstructionSpeed>
+          <MoveSpeed>0.20</MoveSpeed>
+        </statOffsets>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <!-- 医疗兵：战地急救专精 -->
+  <HediffDef>
+    <defName>RC_MedicBuff</defName>
+    <label>field medic</label>
+    <description>Battlefield trauma rescue specialist capable of fully restoring downed or wounded raiders after a short treatment channel.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <defaultLabelColor>(0.35, 0.85, 0.95)</defaultLabelColor>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+        <statOffsets>
+          <MedicalTendSpeed>0.50</MedicalTendSpeed>
+        </statOffsets>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <!-- 狙击手：纯身份标记（不给予属性加成） -->
+  <HediffDef>
+    <defName>RC_SniperTag</defName>
+    <label>tactical sniper</label>
+    <description>Long-range marksman trained to maintain maximum firing distance and kite approaching threats.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <defaultLabelColor>(0.75, 0.65, 1.0)</defaultLabelColor>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <!-- 侦查员：仅迫击炮袭击出现，纯身份标记 -->
+  <HediffDef>
+    <defName>RC_ScoutTag</defName>
+    <label>artillery spotter</label>
+    <description>Forward artillery spotter deployed during siege raids to paint high-value targets such as turrets for precision mortar fire.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <defaultLabelColor>(0.95, 0.95, 0.45)</defaultLabelColor>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+      </li>
+    </stages>
+  </HediffDef>
+
+</Defs>

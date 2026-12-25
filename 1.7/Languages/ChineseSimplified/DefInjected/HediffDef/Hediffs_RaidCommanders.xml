@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <RC_CommanderBuff.label>战地指挥官</RC_CommanderBuff.label>
+  <RC_CommanderBuff.description>敌方战场核心指挥单位。拥有 60% 全伤害减免与 20% 瞄准加速，负责协调阵地与增援呼叫，并在近战与远程武器间自动切换。</RC_CommanderBuff.description>
+
+  <RC_GuardBuff.label>指挥官警卫员</RC_GuardBuff.label>
+  <RC_GuardBuff.description>指挥官直属护卫，拥有 30% 伤害减免，誓死跟随指挥官作战。</RC_GuardBuff.description>
+
+  <RC_EngineerBuff.label>战地工程兵</RC_EngineerBuff.label>
+  <RC_EngineerBuff.description>战场工事构筑与破墙专精，提供 +50% 建造速度与 +20% 移动速度。</RC_EngineerBuff.description>
+
+  <RC_MedicBuff.label>战地医疗兵</RC_MedicBuff.label>
+  <RC_MedicBuff.description>战地紧急救护专精，耗时约 5 秒即可使倒地或受伤队友完全恢复作战状态（连续救援 5 人后冷却 1 分钟）。</RC_MedicBuff.description>
+
+  <RC_SniperTag.label>战术狙击手</RC_SniperTag.label>
+  <RC_SniperTag.description>远距离狙击手，保持最大射程输出并在敌人逼近至 50% 射程内时自动拉扯脱离。</RC_SniperTag.description>
+
+  <RC_ScoutTag.label>炮兵侦查员</RC_ScoutTag.label>
+  <RC_ScoutTag.description>仅随迫击炮围攻袭击出现的前出侦查员，优先标记炮塔等高价值目标以引导迫击炮精确校射。</RC_ScoutTag.description>
+</LanguageData>

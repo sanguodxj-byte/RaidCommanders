@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- 六大兵种名称 -->
+  <RC_RoleCommander>指挥官</RC_RoleCommander>
+  <RC_RoleGuard>警卫员</RC_RoleGuard>
+  <RC_RoleEngineer>工程兵</RC_RoleEngineer>
+  <RC_RoleMedic>医疗兵</RC_RoleMedic>
+  <RC_RoleSniper>狙击手</RC_RoleSniper>
+  <RC_RoleScout>侦查员</RC_RoleScout>
+
+  <!-- 指挥模式 -->
+  <RC_CommandMode_Normal>普通指挥（保留原版 30%~70% 撤退）</RC_CommandMode_Normal>
+  <RC_CommandMode_Firm>强硬指挥（撤退阈值提高至 70%~85%）</RC_CommandMode_Firm>
+  <RC_CommandMode_FightToDeath>死战指挥（指挥官存活时不因伤亡撤退）</RC_CommandMode_FightToDeath>
+  <RC_CommandMode_Random>三选一随机</RC_CommandMode_Random>
+
+  <!-- 模组设置界面 -->
+  <RC_SettingsCategory>袭击增强：指挥与兵种</RC_SettingsCategory>
+  <RC_SettingsEnableMod>启用《袭击增强：指挥与兵种》系统</RC_SettingsEnableMod>
+  <RC_SettingsSpawnPoints>指挥官触发最低袭击点数：{0}（兼容突破上限模组）</RC_SettingsSpawnPoints>
+  <RC_SettingsSpawnPointsHint>仅工业及以上科技敌对人类派系陆地袭击生效；空投、友军支援、机械族、虫族、动物及异象袭击自动排除。</RC_SettingsSpawnPointsHint>
+  <RC_SettingsCommandMode>袭击指挥模式：{0}</RC_SettingsCommandMode>
+
+  <RC_SettingsHeaderReinforcement>增援系统设置</RC_SettingsHeaderReinforcement>
+  <RC_SettingsCasualtyRatio>触发呼叫增援的伤亡比例：{0}%</RC_SettingsCasualtyRatio>
+  <RC_SettingsWavesMin>最少增援次数：{0}</RC_SettingsWavesMin>
+  <RC_SettingsWavesMax>最多增援次数：{0}</RC_SettingsWavesMax>
+  <RC_SettingsWavesMaxInfinite>MAX（无限增援）</RC_SettingsWavesMaxInfinite>
+  <RC_SettingsPointsMin>增援点数最小比例：{0}%</RC_SettingsPointsMin>
+  <RC_SettingsPointsMax>增援点数最大比例：{0}%</RC_SettingsPointsMax>
+  <RC_SettingsFirstWaveImmediate>第一次增援立即抵达（开启后仅第 2 波起按随机延迟抵达）</RC_SettingsFirstWaveImmediate>
+  <RC_SettingsDelayMin>增援最短抵达时间：{0} 小时（0 为立即抵达）</RC_SettingsDelayMin>
+  <RC_SettingsDelayMax>增援最长抵达时间：{0} 小时</RC_SettingsDelayMax>
+
+  <RC_SettingsHeaderTactics>阵地与兵种战术设置</RC_SettingsHeaderTactics>
+  <RC_SettingsEnableFortifications>启用工程兵构筑 13×13 沙袋指挥阵地（四向 3 格出口）</RC_SettingsEnableFortifications>
+  <RC_SettingsEnableTacticalAI>启用医疗急救 / 狙击放风筝 / 侦查校射 / 掩体分散 AI</RC_SettingsEnableTacticalAI>
+  <RC_SettingsDebugLogging>输出详细调试日志</RC_SettingsDebugLogging>
+  <RC_SettingsResetDefaults>恢复默认设置</RC_SettingsResetDefaults>
+
+  <!-- 信件与战场提示 -->
+  <RC_LetterCommanderArrivedTitle>敌方战地指挥体系抵达</RC_LetterCommanderArrivedTitle>
+  <RC_LetterCommanderArrivedDesc>来自 {0} 的袭击部队由指挥官 {1} 统一指挥，编制包含 {2}。\n\n当前指挥模式：{3}。\n指挥官存活时将在阵地协调作战并在伤亡超过阈值后呼叫增援。优先击杀指挥官可中断其后续支援并有概率瓦解敌军士气！</RC_LetterCommanderArrivedDesc>
+
+  <RC_LetterReinforcementCalledTitle>敌方指挥官呼叫增援</RC_LetterReinforcementCalledTitle>
+  <RC_LetterReinforcementCalledDesc>指挥官 {0} 察觉前线伤亡惨重，已向后方发出求援信号！\n\n预计 {1} 小时后抵达第 {2} 波增援部队。在增援抵达前击杀指挥官即可取消本次增援。</RC_LetterReinforcementCalledDesc>
+
+  <RC_LetterReinforcementArrivedTitle>敌方第 {0} 波增援抵达</RC_LetterReinforcementArrivedTitle>
+  <RC_LetterReinforcementArrivedDesc>在指挥官 {1} 的调度下，第 {0} 波增援部队（共 {2} 名普通战斗人员，不含特殊兵种）已投入战场！</RC_LetterReinforcementArrivedDesc>
+
+  <RC_MsgMaterialsCalled>敌方工程兵已抵达指挥阵地，空投建筑沙袋物资中...</RC_MsgMaterialsCalled>
+  <RC_MsgFortConstructionStarted>敌方沙袋物资已就位，工程兵开始构筑 13×13 指挥阵地！</RC_MsgFortConstructionStarted>
+  <RC_MsgFortConstructionFinished>敌方指挥阵地构筑完毕，工程兵转入破墙突击模式！</RC_MsgFortConstructionFinished>
+  <RC_MsgCommanderKilledRetreat>敌方指挥官 {0} 阵亡，敌军指挥体系崩溃，剩余部队开始撤退！</RC_MsgCommanderKilledRetreat>
+  <RC_MsgCommanderKilledCharge>敌方指挥官 {0} 阵亡，剩余敌军陷入狂怒，发动全员死亡冲锋！</RC_MsgCommanderKilledCharge>
+  <RC_MsgCommanderKilledCancelled>敌方指挥官 {0} 阵亡，其呼叫的待抵达增援已被取消！</RC_MsgCommanderKilledCancelled>
+  <RC_MsgCommanderChargeExhausted>指挥官 {0} 已耗尽可用增援，率领警卫员发起死亡冲锋！</RC_MsgCommanderChargeExhausted>
+  <RC_MsgCommanderRefusedRetreat>指挥官 {0} 强行制止了撤退，率部继续死战！</RC_MsgCommanderRefusedRetreat>
+  <RC_MsgScoutMarkedTarget>敌方侦查员已锁定我方高价值目标 {0}，敌方迫击炮精度大幅提升！</RC_MsgScoutMarkedTarget>
+</LanguageData>

@@ -51,10 +51,13 @@ namespace RaidCommanders.Units
     public class CommanderTacticalSystem : GameComponent
     {
         private const int TacticalTickInterval = 60;
+        private const int ActiveMedicTickInterval = 15;
         private const int MedicRescueDurationTicks = 300;   // 5 seconds at 1x
         private const int MedicRescuesPerCycle = 5;
         private const int MedicCooldownTicks = 3600;        // 1 minute at 1x
         private const float MedicSearchRadius = 40f;
+        private const float MedicChannelStartDistSq = 9f;   // 3.0 cells
+        private const float MedicChannelBreakDistSq = 25f;  // 5.0 cells leash while channeling
         private const float CommanderMeleeSwitchDist = 2.6f;
         private const float CommanderRangedSwitchDist = 4.5f;
         private const int SniperEdgeNoKiteMargin = 14;
@@ -96,7 +99,26 @@ namespace RaidCommanders.Units
 
             int now = GenTicks.TicksGame;
             if (now % TacticalTickInterval != 0)
+            {
+                // Lightweight fast tick only for medics actively locked onto a target so arrival
+                // transitions directly into channeling without falling into Wait_Wander gaps.
+                if (now % ActiveMedicTickInterval == 0 && medicStates != null && medicStates.Count > 0)
+                {
+                    for (int i = 0; i < medicStates.Count; i++)
+                    {
+                        MedicRescueState st = medicStates[i];
+                        Pawn medic = st?.medic;
+                        if (medic == null || medic.Dead || medic.Downed || !medic.Spawned || medic.Map == null || medic.IsPrisoner)
+                            continue;
+                        if (st.target == null || st.cooldownUntilTick > now)
+                            continue;
+                        if (!RaidCommandersUtility.IsMedic(medic))
+                            continue;
+                        UpdateMedicAI(medic, medic.Map.mapPawns?.AllPawnsSpawned, now);
+                    }
+                }
                 return;
+            }
 
             PruneStaleStates();
 
@@ -282,7 +304,7 @@ namespace RaidCommanders.Units
                 state.rescueStartTick = -1;
             }
 
-            if (state.target == null)
+            if (state.target == null && mapPawns != null)
             {
                 state.target = FindNearestAllyNeedingRescue(medic, mapPawns);
                 state.rescueStartTick = -1;
@@ -293,23 +315,26 @@ namespace RaidCommanders.Units
                 return;
 
             float distSq = (medic.Position - state.target.Position).LengthHorizontalSquared;
-            if (distSq <= 4.5f)
+            bool inChannelRange = state.rescueStartTick >= 0
+                ? distSq <= MedicChannelBreakDistSq
+                : distSq <= MedicChannelStartDistSq;
+            if (inChannelRange)
             {
                 if (state.rescueStartTick < 0)
                 {
                     state.rescueStartTick = now;
                 }
 
-                // Properly construct Wait_MaintainPosture with expiryInterval (not targetA!)
+                // Keep Wait_MaintainPosture alive past the full channel duration so it never drops to Wait_Wander mid-heal
                 if (medic.CurJobDef != JobDefOf.Wait_MaintainPosture)
                 {
                     Job waitJob = JobMaker.MakeJob(JobDefOf.Wait_MaintainPosture);
-                    waitJob.expiryInterval = 90;
+                    waitJob.expiryInterval = MedicRescueDurationTicks + 120;
                     waitJob.checkOverrideOnExpire = false;
                     medic.jobs?.TryTakeOrderedJob(waitJob, JobTag.Misc);
                 }
 
-                if (medic.Map != null)
+                if (medic.Map != null && now % TacticalTickInterval == 0)
                 {
                     FleckMaker.ThrowMetaIcon(state.target.Position, medic.Map, FleckDefOf.HealingCross);
                 }
@@ -341,7 +366,7 @@ namespace RaidCommanders.Units
 
                 bool alreadyHeading = medic.CurJobDef == JobDefOf.Goto
                     && medic.CurJob != null
-                    && medic.CurJob.targetA.Cell.DistanceTo(state.target.Position) <= 2.5f;
+                    && medic.CurJob.targetA.Cell.DistanceTo(state.target.Position) <= 3.5f;
 
                 if (!alreadyHeading)
                 {
@@ -402,6 +427,9 @@ namespace RaidCommanders.Units
                     continue;
 
                 if (!NeedsRescue(ally))
+                    continue;
+
+                if (!medic.CanReach(ally, PathEndMode.Touch, Danger.Deadly))
                     continue;
 
                 float dSq = (ally.Position - pos).LengthHorizontalSquared;

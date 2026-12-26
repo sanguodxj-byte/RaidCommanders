@@ -337,6 +337,7 @@ namespace RaidCommanders.Reinforcement
             }
 
             // Explicitly include all living guards from parentFort so they never get left behind
+            HashSet<Lord> emptiedLords = new HashSet<Lord>();
             if (parentFort?.guards != null)
             {
                 for (int i = 0; i < parentFort.guards.Count; i++)
@@ -344,10 +345,20 @@ namespace RaidCommanders.Reinforcement
                     Pawn g = parentFort.guards[i];
                     if (g != null && !g.Dead && !g.Downed && g.Spawned && !chargeSquad.Contains(g))
                     {
-                        g.GetLord()?.RemovePawn(g);
+                        Lord gl = g.GetLord();
+                        if (gl != null)
+                        {
+                            gl.RemovePawn(g);
+                            emptiedLords.Add(gl);
+                        }
                         chargeSquad.Add(g);
                     }
                 }
+            }
+            foreach (Lord el in emptiedLords)
+            {
+                if (el != null && (el.ownedPawns == null || el.ownedPawns.Count == 0) && map.lordManager != null && map.lordManager.lords.Contains(el))
+                    map.lordManager.RemoveLord(el);
             }
 
             for (int i = 0; i < chargeSquad.Count; i++)

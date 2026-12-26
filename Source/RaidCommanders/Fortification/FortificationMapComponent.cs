@@ -13,6 +13,7 @@ namespace RaidCommanders.Fortification
     public class FortificationMapComponent : MapComponent
     {
         private const int FortCheckIntervalTicks = 60;
+        private const int ActiveBuildIntervalTicks = 10;
         private const int MaterialDropWaitTicks = 120;
 
         private static readonly Material BarFilledMat = SolidColorMaterials.SimpleSolidColorMaterial(new Color(1f, 0.8f, 0.1f));
@@ -110,20 +111,32 @@ namespace RaidCommanders.Fortification
 
                 data.PruneDeadEngineers();
                 bool hasEngineer = data.HasLivingEngineer();
+                bool hasActiveOrDownedEngineer = false;
+                for (int e = 0; e < data.engineers.Count; e++)
+                {
+                    Pawn eng = data.engineers[e];
+                    if (eng != null && !eng.Dead && !eng.Destroyed && eng.Spawned && !eng.IsPrisoner)
+                    {
+                        hasActiveOrDownedEngineer = true;
+                        break;
+                    }
+                }
 
-                if (!hasEngineer && !data.blueprintsCleanedUp)
+                if ((!hasEngineer || !hasActiveOrDownedEngineer) && !data.blueprintsCleanedUp)
                 {
                     CleanupUnfinishedBlueprints(data);
                     data.blueprintsCleanedUp = true;
                 }
 
-                if (commanderGone && !hasEngineer)
+                if (commanderGone && !hasActiveOrDownedEngineer)
                 {
+                    RemoveLordIfEmpty(data.commandLord);
+                    RemoveLordIfEmpty(data.engineerLord);
                     activeBases.RemoveAt(i);
                     continue;
                 }
 
-                if (data.isBreachRaid || !hasEngineer || !RaidCommandersMod.Settings.enableFortifications)
+                if (data.isBreachRaid || !hasActiveOrDownedEngineer || !RaidCommandersMod.Settings.enableFortifications)
                     continue;
 
                 if (data.state == FortState.WaitingForMaterials)
@@ -134,11 +147,13 @@ namespace RaidCommanders.Fortification
                         PlacePlannedBlueprints(data);
                         data.state = FortState.BuildingFrames;
                         Messages.Message("RC_MsgFortConstructionStarted".Translate(), new TargetInfo(data.baseCenter, map), MessageTypeDefOf.NeutralEvent);
+                        DriveEngineersConstruction(data);
                     }
                     continue;
                 }
 
-                if (now % FortCheckIntervalTicks != 0)
+                int interval = data.state == FortState.BuildingFrames ? ActiveBuildIntervalTicks : FortCheckIntervalTicks;
+                if (now % interval != 0)
                     continue;
 
                 UpdateFortificationState(data);
@@ -225,47 +240,51 @@ namespace RaidCommanders.Fortification
             IntVec3 squadCenter = ComputeSpawnedSquadCenter(pool);
 
             RoleQuota quota = UnitPromoter.ComputeQuota(effectivePoints, pending.isSiegeRaid);
-            int cursor = 0;
+            List<Pawn> unassigned = new List<Pawn>(pool);
 
-            Pawn commander = pool[cursor++];
+            Pawn commander = PopBestCandidate(unassigned, p => !p.WorkTagIsDisabled(WorkTags.Violent));
+            if (commander == null)
+                return;
             UnitPromoter.PromoteToRole(commander, UnitRole.Commander, 1, pending.faction);
 
             List<Pawn> guards = new List<Pawn>();
-            for (int i = 1; i <= quota.Guards && cursor < pool.Count; i++)
+            for (int i = 1; i <= quota.Guards && unassigned.Count > 0; i++)
             {
-                Pawn g = pool[cursor++];
+                Pawn g = PopBestCandidate(unassigned, p => !p.WorkTagIsDisabled(WorkTags.Violent));
                 UnitPromoter.PromoteToRole(g, UnitRole.Guard, i, pending.faction);
                 guards.Add(g);
             }
 
             List<Pawn> engineers = new List<Pawn>();
-            for (int i = 1; i <= quota.Engineers && cursor < pool.Count; i++)
+            for (int i = 1; i <= quota.Engineers && unassigned.Count > 0; i++)
             {
-                Pawn e = pool[cursor++];
+                Pawn e = PopBestCandidate(unassigned,
+                    p => !p.WorkTypeIsDisabled(WorkTypeDefOf.Construction) && !p.WorkTypeIsDisabled(WorkTypeDefOf.Hauling),
+                    p => !p.WorkTypeIsDisabled(WorkTypeDefOf.Construction));
                 UnitPromoter.PromoteToRole(e, UnitRole.Engineer, i, pending.faction);
                 engineers.Add(e);
             }
 
             int medicCount = 0;
-            for (int i = 1; i <= quota.Medics && cursor < pool.Count; i++)
+            for (int i = 1; i <= quota.Medics && unassigned.Count > 0; i++)
             {
-                Pawn m = pool[cursor++];
+                Pawn m = PopBestCandidate(unassigned, p => !p.WorkTypeIsDisabled(WorkTypeDefOf.Doctor));
                 UnitPromoter.PromoteToRole(m, UnitRole.Medic, i, pending.faction);
                 medicCount++;
             }
 
             int sniperCount = 0;
-            for (int i = 1; i <= quota.Snipers && cursor < pool.Count; i++)
+            for (int i = 1; i <= quota.Snipers && unassigned.Count > 0; i++)
             {
-                Pawn s = pool[cursor++];
+                Pawn s = PopBestCandidate(unassigned, p => !p.WorkTagIsDisabled(WorkTags.Violent));
                 UnitPromoter.PromoteToRole(s, UnitRole.Sniper, i, pending.faction);
                 sniperCount++;
             }
 
             int scoutCount = 0;
-            for (int i = 1; i <= quota.Scouts && cursor < pool.Count; i++)
+            for (int i = 1; i <= quota.Scouts && unassigned.Count > 0; i++)
             {
-                Pawn sc = pool[cursor++];
+                Pawn sc = PopBestCandidate(unassigned, p => !p.WorkTagIsDisabled(WorkTags.Violent));
                 UnitPromoter.PromoteToRole(sc, UnitRole.Scout, i, pending.faction);
                 scoutCount++;
             }
@@ -276,6 +295,9 @@ namespace RaidCommanders.Fortification
                 : configured;
 
             IntVec3 baseCenter = FindSuitableCommandPostNearRaidDirection(squadCenter);
+
+            Lord createdCommandLord = null;
+            Lord createdEngineerLord = null;
 
             // 非破墙袭击：指挥官+警卫员进入独立防卫 Lord，工程兵进入独立施工 Lord（避免与 DefendPoint 冲突）
             if (!pending.isBreachRaid)
@@ -290,7 +312,7 @@ namespace RaidCommanders.Fortification
                     isCaravanSendable: false,
                     addFleeToil: false
                 );
-                RaidCommandersUtility.CreateInternalLord(pending.faction, defendJob, map, commandGroup);
+                createdCommandLord = RaidCommandersUtility.CreateInternalLord(pending.faction, defendJob, map, commandGroup);
 
                 if (engineers.Count > 0 && RaidCommandersMod.Settings.enableFortifications)
                 {
@@ -301,7 +323,7 @@ namespace RaidCommanders.Fortification
                         isCaravanSendable: false,
                         addFleeToil: false
                     );
-                    RaidCommandersUtility.CreateInternalLord(pending.faction, engMoveJob, map, engineers);
+                    createdEngineerLord = RaidCommandersUtility.CreateInternalLord(pending.faction, engMoveJob, map, engineers);
                 }
             }
 
@@ -322,6 +344,8 @@ namespace RaidCommanders.Fortification
                 resolvedMode = resolvedMode,
                 isSiegeRaid = pending.isSiegeRaid,
                 isBreachRaid = pending.isBreachRaid,
+                commandLord = createdCommandLord,
+                engineerLord = createdEngineerLord,
                 state = (!pending.isBreachRaid && engineers.Count > 0) ? FortState.Moving : FortState.BreachingOrFinished
             };
             fort.reinforcementManager.parentFort = fort;
@@ -366,14 +390,62 @@ namespace RaidCommanders.Fortification
             float roll = Rand.Value;
             if (roll < 0.30f)
             {
+                data.state = FortState.BreachingOrFinished;
+                if (!data.blueprintsCleanedUp)
+                {
+                    CleanupUnfinishedBlueprints(data);
+                    data.blueprintsCleanedUp = true;
+                }
                 ForceFactionRaidersRetreat(data.fortFaction);
                 Messages.Message("RC_MsgCommanderKilledRetreat".Translate(cmdName), MessageTypeDefOf.PositiveEvent);
             }
             else if (roll < 0.40f)
             {
+                data.state = FortState.BreachingOrFinished;
+                if (!data.blueprintsCleanedUp)
+                {
+                    CleanupUnfinishedBlueprints(data);
+                    data.blueprintsCleanedUp = true;
+                }
                 ForceFactionRaidersDeathCharge(data.fortFaction);
                 Messages.Message("RC_MsgCommanderKilledCharge".Translate(cmdName), MessageTypeDefOf.ThreatBig);
             }
+        }
+
+        private static Pawn PopBestCandidate(
+            List<Pawn> pool,
+            System.Func<Pawn, bool> primaryPredicate,
+            System.Func<Pawn, bool> fallbackPredicate = null)
+        {
+            if (pool == null || pool.Count == 0)
+                return null;
+
+            for (int i = 0; i < pool.Count; i++)
+            {
+                if (primaryPredicate(pool[i]))
+                {
+                    Pawn p = pool[i];
+                    pool.RemoveAt(i);
+                    return p;
+                }
+            }
+
+            if (fallbackPredicate != null)
+            {
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    if (fallbackPredicate(pool[i]))
+                    {
+                        Pawn p = pool[i];
+                        pool.RemoveAt(i);
+                        return p;
+                    }
+                }
+            }
+
+            Pawn fallback = pool[0];
+            pool.RemoveAt(0);
+            return fallback;
         }
 
         private void ForceFactionRaidersRetreat(Faction faction)
@@ -426,12 +498,30 @@ namespace RaidCommanders.Fortification
 
         private void DetachFromLords(List<Pawn> pawns)
         {
+            HashSet<Lord> touched = new HashSet<Lord>();
             for (int i = 0; i < pawns.Count; i++)
             {
                 Pawn p = pawns[i];
                 Lord lord = p.GetLord();
-                lord?.RemovePawn(p);
+                if (lord != null)
+                {
+                    lord.RemovePawn(p);
+                    touched.Add(lord);
+                }
                 p.jobs?.StopAll(false);
+            }
+            foreach (Lord l in touched)
+            {
+                RemoveLordIfEmpty(l);
+            }
+        }
+
+        private void RemoveLordIfEmpty(Lord lord)
+        {
+            if (lord != null && map?.lordManager != null && (lord.ownedPawns == null || lord.ownedPawns.Count == 0))
+            {
+                if (map.lordManager.lords.Contains(lord))
+                    map.lordManager.RemoveLord(lord);
             }
         }
 
@@ -507,24 +597,64 @@ namespace RaidCommanders.Fortification
             if (data.plan == null || data.plan.structures == null)
                 return;
 
+            bool anyCapableBuilder = false;
+            bool anyLivingUnprisonedEngineer = false;
             for (int i = 0; i < data.engineers.Count; i++)
             {
                 Pawn eng = data.engineers[i];
-                if (eng == null || eng.Dead || eng.Downed || !eng.Spawned || eng.mindState == null)
+                if (eng == null || eng.Dead || eng.Destroyed || !eng.Spawned || eng.IsPrisoner || eng.mindState == null)
                     continue;
 
-                if (eng.mindState.duty == null || eng.mindState.duty.def != DutyDefOf.Build)
+                anyLivingUnprisonedEngineer = true;
+                if (eng.WorkTypeIsDisabled(WorkTypeDefOf.Construction))
+                    continue;
+
+                anyCapableBuilder = true;
+
+                if (eng.Downed)
                 {
-                    eng.mindState.duty = new PawnDuty(DutyDefOf.Build);
+                    if (GenTicks.TicksGame % 300 == 0)
+                        RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort} skipped: Downed at {eng.Position}.");
+                    continue;
                 }
 
-                // If already hauling or building a frame, let them finish
-                if (eng.CurJobDef == JobDefOf.FinishFrame || eng.CurJobDef == JobDefOf.HaulToContainer)
+                if (eng.mindState.duty == null || eng.mindState.duty.def != DutyDefOf.Build || eng.mindState.duty.focus.Cell != data.baseCenter)
+                {
+                    eng.mindState.duty = new PawnDuty(DutyDefOf.Build, data.baseCenter, radius: 16f);
+                }
+
+                // If already hauling, building, clearing a blocker, or mid-shot, let them finish cleanly
+                JobDef curDef = eng.CurJobDef;
+                if (curDef == JobDefOf.FinishFrame || curDef == JobDefOf.HaulToContainer || curDef == JobDefOf.CutPlant || curDef == JobDefOf.HaulToCell)
+                    continue;
+                if (eng.stances?.curStance is Stance_Warmup or Stance_Cooldown)
                     continue;
 
                 Thing workTarget = FindNearestPlannedBlueprintOrFrame(data, eng);
                 if (workTarget == null)
+                {
+                    if (GenTicks.TicksGame % 300 == 0)
+                        RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort} at {eng.Position}: workTarget=null (curJob={curDef?.defName}).");
                     continue;
+                }
+
+                if (!eng.CanReserve(workTarget))
+                {
+                    if (GenTicks.TicksGame % 300 == 0)
+                        RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort}: cannot reserve {workTarget.LabelShort} at {workTarget.Position}.");
+                    continue;
+                }
+
+                Thing blocker = GenConstruct.FirstBlockingThing(workTarget, eng);
+                if (blocker != null)
+                {
+                    Job unblockJob = GenConstruct.HandleBlockingThingJob(workTarget, eng, forced: true);
+                    if (unblockJob != null)
+                    {
+                        eng.jobs?.TryTakeOrderedJob(unblockJob, JobTag.Misc);
+                        continue;
+                    }
+                }
 
                 if (workTarget is IConstructible constructible)
                 {
@@ -538,7 +668,9 @@ namespace RaidCommanders.Fortification
                             ThingDefCountClass cost = costs[c];
                             if (cost?.thingDef == null)
                                 continue;
-                            int rem = constructible.ThingCountNeeded(cost.thingDef);
+                            int rem = constructible is IHaulEnroute enroute
+                                ? enroute.GetSpaceRemainingWithEnroute(cost.thingDef, eng)
+                                : constructible.ThingCountNeeded(cost.thingDef);
                             if (rem > 0)
                             {
                                 neededDef = cost.thingDef;
@@ -555,31 +687,94 @@ namespace RaidCommanders.Fortification
                             map,
                             ThingRequest.ForDef(neededDef),
                             PathEndMode.ClosestTouch,
-                            TraverseParms.For(eng),
-                            maxDistance: 25f
+                            TraverseParms.For(eng, Danger.Deadly),
+                            maxDistance: 60f,
+                            validator: t => t != null && !t.IsForbidden(eng) && eng.CanReserve(t)
                         );
 
                         if (supply != null)
                         {
+                            int maxCarry = eng.carryTracker != null ? Mathf.Max(neededCount, eng.carryTracker.MaxStackSpaceEver(neededDef)) : neededCount;
+                            int haulCap = Mathf.Min(supply.stackCount, maxCarry);
+                            int totalNeeded = neededCount;
+
                             Job haulJob = JobMaker.MakeJob(JobDefOf.HaulToContainer, supply, workTarget);
-                            haulJob.count = Mathf.Min(supply.stackCount, neededCount);
+                            haulJob.targetC = workTarget;
+                            haulJob.haulMode = HaulMode.ToContainer;
                             haulJob.ignoreForbidden = true;
-                            eng.jobs?.TryTakeOrderedJob(haulJob, JobTag.Misc);
+
+                            // Batch nearby unreserved blueprints/frames needing the same material so one trip supplies many sandbags
+                            if (totalNeeded < haulCap && data.plan?.structures != null)
+                            {
+                                List<LocalTargetInfo> extraTargets = null;
+                                for (int sIdx = 0; sIdx < data.plan.structures.Count && totalNeeded < haulCap; sIdx++)
+                                {
+                                    IntVec3 pPos = data.plan.structures[sIdx].position;
+                                    if (!pPos.InBounds(map))
+                                        continue;
+                                    List<Thing> pThings = pPos.GetThingList(map);
+                                    for (int tIdx = 0; tIdx < pThings.Count && totalNeeded < haulCap; tIdx++)
+                                    {
+                                        Thing cand = pThings[tIdx];
+                                        if (cand == null || cand == workTarget || cand.Destroyed || cand.Faction != data.fortFaction)
+                                            continue;
+                                        if (cand is not Blueprint_Build && cand is not Frame)
+                                            continue;
+                                        if (!(cand is IConstructible candConst) || !eng.CanReserve(cand))
+                                            continue;
+                                        int candRem = candConst is IHaulEnroute candEnroute
+                                            ? candEnroute.GetSpaceRemainingWithEnroute(neededDef, eng)
+                                            : candConst.ThingCountNeeded(neededDef);
+                                        if (candRem <= 0)
+                                            continue;
+                                        if (extraTargets == null)
+                                            extraTargets = new List<LocalTargetInfo>();
+                                        extraTargets.Add(cand);
+                                        totalNeeded += candRem;
+                                    }
+                                }
+                                if (extraTargets != null)
+                                    haulJob.targetQueueB = extraTargets;
+                            }
+
+                            haulJob.count = Mathf.Min(haulCap, totalNeeded);
+                            bool tookHaul = eng.jobs?.TryTakeOrderedJob(haulJob, JobTag.Misc) == true;
+                            if (!tookHaul && GenTicks.TicksGame % 300 == 0)
+                                RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort}: TryTakeOrderedJob(HaulToContainer) FAILED for {workTarget.LabelShort} supply={supply.LabelShort} count={haulJob.count} qB={haulJob.targetQueueB?.Count ?? 0}.");
+                        }
+                        else if (GenTicks.TicksGame % 300 == 0)
+                        {
+                            RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort} at {eng.Position}: supply=null for {neededDef.defName} x{neededCount} (target={workTarget.Position}).");
                         }
                     }
-                    else if (workTarget is Frame readyFrame)
+                    else if (workTarget is Frame readyFrame && GenConstruct.CanConstruct(readyFrame, eng, checkSkills: true, forced: true))
                     {
                         Job buildJob = JobMaker.MakeJob(JobDefOf.FinishFrame, readyFrame);
-                        eng.jobs?.TryTakeOrderedJob(buildJob, JobTag.Misc);
+                        bool tookBuild = eng.jobs?.TryTakeOrderedJob(buildJob, JobTag.Misc) == true;
+                        if (!tookBuild && GenTicks.TicksGame % 300 == 0)
+                            RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort}: TryTakeOrderedJob(FinishFrame) FAILED for {readyFrame.LabelShort}.");
+                    }
+                    else if (GenTicks.TicksGame % 300 == 0)
+                    {
+                        RaidCommandersUtility.DebugLog($"Eng {eng.LabelShort}: idle on {workTarget.LabelShort} needed={neededDef?.defName}x{neededCount} canConstruct={(workTarget is Frame rf ? GenConstruct.CanConstruct(rf, eng, checkSkills: true, forced: true).ToString() : "notFrame")} curJob={curDef?.defName}.");
                     }
                 }
+            }
+
+            if (anyLivingUnprisonedEngineer && !anyCapableBuilder)
+            {
+                CleanupUnfinishedBlueprints(data);
+                data.blueprintsCleanedUp = true;
+                TransitionEngineersToBreachAssault(data, forceSiegeHold: data.isSiegeRaid);
             }
         }
 
         private Thing FindNearestPlannedBlueprintOrFrame(CommanderFortData data, Pawn eng)
         {
-            Thing best = null;
-            float bestDistSq = float.MaxValue;
+            Thing bestFrame = null;
+            float bestFrameDistSq = float.MaxValue;
+            Thing bestBp = null;
+            float bestBpDistSq = float.MaxValue;
 
             for (int i = 0; i < data.plan.structures.Count; i++)
             {
@@ -593,22 +788,34 @@ namespace RaidCommanders.Fortification
                     Thing t = things[j];
                     if (t != null && !t.Destroyed && t.Faction == data.fortFaction && (t is Frame || t is Blueprint_Build))
                     {
+                        if (!eng.CanReserve(t))
+                            continue;
                         float dSq = (pos - eng.Position).LengthHorizontalSquared;
-                        if (dSq < bestDistSq && eng.CanReach(t, PathEndMode.Touch, Danger.Deadly))
+                        if (t is Frame && dSq < bestFrameDistSq && eng.CanReach(t, PathEndMode.Touch, Danger.Deadly))
                         {
-                            bestDistSq = dSq;
-                            best = t;
+                            bestFrameDistSq = dSq;
+                            bestFrame = t;
+                        }
+                        else if (t is Blueprint_Build && dSq < bestBpDistSq && eng.CanReach(t, PathEndMode.Touch, Danger.Deadly))
+                        {
+                            bestBpDistSq = dSq;
+                            bestBp = t;
                         }
                     }
                 }
             }
 
-            return best;
+            return bestFrame ?? bestBp;
         }
 
         private void TransitionEngineersToBreachAssault(CommanderFortData data, bool forceSiegeHold)
         {
             data.state = FortState.BreachingOrFinished;
+            if (!data.blueprintsCleanedUp)
+            {
+                CleanupUnfinishedBlueprints(data);
+                data.blueprintsCleanedUp = true;
+            }
 
             if (forceSiegeHold)
             {
@@ -624,16 +831,28 @@ namespace RaidCommanders.Fortification
             }
 
             List<Pawn> readyEngineers = new List<Pawn>();
+            HashSet<Lord> oldLords = new HashSet<Lord>();
             for (int i = 0; i < data.engineers.Count; i++)
             {
                 Pawn e = data.engineers[i];
                 if (e != null && !e.Dead && !e.Downed && e.Spawned)
                 {
-                    e.GetLord()?.RemovePawn(e);
+                    Lord old = e.GetLord();
+                    if (old != null)
+                    {
+                        old.RemovePawn(e);
+                        oldLords.Add(old);
+                    }
                     e.jobs?.StopAll(false);
                     readyEngineers.Add(e);
                 }
             }
+            foreach (Lord ol in oldLords)
+            {
+                RemoveLordIfEmpty(ol);
+            }
+            RemoveLordIfEmpty(data.engineerLord);
+            data.engineerLord = null;
 
             if (readyEngineers.Count > 0 && data.fortFaction != null)
             {
@@ -819,9 +1038,9 @@ namespace RaidCommanders.Fortification
                 toCenter.Normalize();
 
             IntVec3 baseTarget = new IntVec3(
-                Mathf.Clamp(squadCenter.x + Mathf.RoundToInt(toCenter.x * 10f), 10, map.Size.x - 11),
+                Mathf.Clamp(squadCenter.x + Mathf.RoundToInt(toCenter.x * 10f), 14, map.Size.x - 15),
                 0,
-                Mathf.Clamp(squadCenter.z + Mathf.RoundToInt(toCenter.z * 10f), 10, map.Size.z - 11)
+                Mathf.Clamp(squadCenter.z + Mathf.RoundToInt(toCenter.z * 10f), 14, map.Size.z - 15)
             );
 
             for (int attempt = 0; attempt < 36; attempt++)
@@ -830,7 +1049,7 @@ namespace RaidCommanders.Fortification
                 if (!candidate.InBounds(map) || !candidate.Standable(map) || candidate.Roofed(map))
                     continue;
 
-                if (candidate.DistanceToEdge(map) < 9)
+                if (candidate.DistanceToEdge(map) < 12)
                     continue;
 
                 if (IsOpenArea(candidate, 5))

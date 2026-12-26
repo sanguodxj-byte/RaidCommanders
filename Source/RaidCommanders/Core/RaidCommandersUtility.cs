@@ -160,6 +160,10 @@ namespace RaidCommanders.Core
             return false;
         }
 
+        /// <summary>
+        /// Updates pawn short label/nickname to role name (e.g. "医疗兵", "医疗兵2")
+        /// while preserving NameTriple so vanilla relation workers casting to NameTriple never throw.
+        /// </summary>
         public static void ApplyNumberedRoleName(Pawn pawn, string roleKey, int indexOneBased)
         {
             if (pawn == null)
@@ -167,7 +171,10 @@ namespace RaidCommanders.Core
 
             string baseTitle = roleKey.Translate();
             string finalName = indexOneBased <= 1 ? baseTitle : $"{baseTitle}{indexOneBased}";
-            pawn.Name = new NameSingle(finalName);
+            if (pawn.Name is NameTriple triple)
+                pawn.Name = new NameTriple(triple.First, finalName, triple.Last);
+            else
+                pawn.Name = new NameSingle(finalName);
         }
 
         public static void AddHediffSafe(Pawn pawn, HediffDef def, float? severity = null)

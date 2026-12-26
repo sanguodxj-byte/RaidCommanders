@@ -130,10 +130,14 @@ namespace RaidCommanders.Units
                 List<WorkTypeDef> allWorkTypes = DefDatabase<WorkTypeDef>.AllDefsListForReading;
                 for (int i = 0; i < allWorkTypes.Count; i++)
                 {
-                    pawn.workSettings.SetPriority(allWorkTypes[i], 0);
+                    WorkTypeDef wt = allWorkTypes[i];
+                    if (wt != null && !pawn.WorkTypeIsDisabled(wt))
+                        pawn.workSettings.SetPriority(wt, 0);
                 }
-                pawn.workSettings.SetPriority(WorkTypeDefOf.Construction, 1);
-                pawn.workSettings.SetPriority(WorkTypeDefOf.Hauling, 2);
+                if (!pawn.WorkTypeIsDisabled(WorkTypeDefOf.Construction))
+                    pawn.workSettings.SetPriority(WorkTypeDefOf.Construction, 1);
+                if (!pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hauling))
+                    pawn.workSettings.SetPriority(WorkTypeDefOf.Hauling, 2);
             }
             RaidCommandersUtility.AddHediffSafe(pawn, RaidCommandersDefOf.RC_EngineerBuff);
             EnsureRangedGun(pawn, "Gun_HeavySMG");
@@ -146,7 +150,8 @@ namespace RaidCommanders.Units
             if (pawn.workSettings != null)
             {
                 pawn.workSettings.EnableAndInitialize();
-                pawn.workSettings.SetPriority(WorkTypeDefOf.Doctor, 1);
+                if (!pawn.WorkTypeIsDisabled(WorkTypeDefOf.Doctor))
+                    pawn.workSettings.SetPriority(WorkTypeDefOf.Doctor, 1);
             }
             RaidCommandersUtility.AddHediffSafe(pawn, RaidCommandersDefOf.RC_MedicBuff);
         }

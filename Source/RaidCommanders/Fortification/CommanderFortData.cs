@@ -43,6 +43,8 @@ namespace RaidCommanders.Fortification
         public bool isSiegeRaid;
         public bool isBreachRaid;
         public bool commanderDeathHandled;
+        public Lord commandLord;
+        public Lord engineerLord;
         public FortificationPlan plan = new FortificationPlan();
         public ReinforcementManager reinforcementManager = new ReinforcementManager();
         public int waitTicks;
@@ -86,6 +88,8 @@ namespace RaidCommanders.Fortification
             Scribe_Values.Look(ref isSiegeRaid, "isSiegeRaid", false);
             Scribe_Values.Look(ref isBreachRaid, "isBreachRaid", false);
             Scribe_Values.Look(ref commanderDeathHandled, "commanderDeathHandled", false);
+            Scribe_References.Look(ref commandLord, "commandLord");
+            Scribe_References.Look(ref engineerLord, "engineerLord");
             Scribe_Deep.Look(ref plan, "plan");
             Scribe_Deep.Look(ref reinforcementManager, "reinforcementManager");
             Scribe_Values.Look(ref waitTicks, "waitTicks", 0);
